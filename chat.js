@@ -187,12 +187,29 @@ const Chat = (() => {
 
   // ───── 정해진 질문 모드 ─────
   const MOOD_CHIPS = ['😄 아주 좋음', '🙂 좋음', '😐 보통', '😕 나쁨', '😫 아주 나쁨'];
+  // 저장 뒤 이야기에 대한 반응: 말에 담긴 느낌에 따라 고르고, 같은 말을 연달아 하지 않아요
   const LISTEN = [
-    '그랬군요. 이야기해 줘서 고마워요. 오늘 메모에 덧붙여 둘게요. ✍️',
-    '충분히 그럴 수 있어요. 메모에 함께 적어뒀어요.',
-    '듣고 있어요. 더 하고 싶은 말이 있으면 편하게 적어주세요.',
-    '그 마음 기록에 잘 남겨둘게요.',
+    { test: /외로|슬프|슬펐|우울|힘들|지치|지쳤|피곤|짜증|화나|화가|불안|걱정|속상|후회|싫|울었|눈물/,
+      replies: ['그런 마음이 들었군요. 많이 힘들었겠어요.', '속상했겠어요. 이렇게 꺼내놓은 것만으로도 충분해요.',
+        '혼자 견디느라 애썼어요.', '그럴 땐 잠깐 쉬어가도 괜찮아요.', '그 마음 충분히 이해돼요. 조금 더 이야기해 줄래요?'] },
+    { test: /좋았|좋아|행복|신나|재밌|재미있|뿌듯|고마|기뻐|기뻤|웃었|설레|맛있|즐거|최고|다행|편했|편안/,
+      replies: ['듣기만 해도 기분이 좋아지네요! 😊', '뿌듯했겠어요.', '그런 순간이 있어서 다행이에요.', '좋은 일은 기록해 두면 나중에 힘이 돼요.'] },
+    { test: /폰|유튜브|인스타|쇼츠|릴스|틱톡|sns|게임|스크롤|넷플/i,
+      replies: ['폰을 쓰면서 그런 생각이 들었군요.', '스크롤하다 보면 시간이 금방 가죠.', '그걸 알아챈 것만으로도 의미 있어요.', '그때 폰을 내려놓고 싶었던 마음도 있었어요?'] },
+    { test: /\?$|할까|어떡|어떻게|모르겠/,
+      replies: ['어떤 쪽이 더 마음이 가요?', '고민될 땐 작게 시작해 보는 것도 방법이에요.', '정답이 없는 고민이라 더 어렵죠. 지금 마음은 어때요?'] },
+    { test: /./,
+      replies: ['그랬군요. 더 이야기해 줄래요?', '듣고 있어요.', '그때 어떤 기분이 들었어요?', '그렇군요. 계속 이야기해 주세요.'] },
   ];
+  function listenReply(text) {
+    const group = LISTEN.find(g => g.test.test(text)).replies;
+    st.listenCount = (st.listenCount || 0) + 1;
+    let r = group[st.listenCount % group.length];
+    if (r === st.lastListen) r = group[(st.listenCount + 1) % group.length];
+    st.lastListen = r;
+    // 처음 한 번만 메모에 남긴다고 알려줘요
+    return st.listenCount === 1 ? `${r}\n(이야기는 오늘 메모에 덧붙여 둘게요 ✍️)` : r;
+  }
   const SKIP = /^(건너뛰기|건너뛸게요|없어요|없음|패스|skip|몰라요|모르겠어요|잘 모르겠어요|-)$/i;
 
   function parseMood(t) {
@@ -309,7 +326,7 @@ const Chat = (() => {
         if (st.saved) {
           const e = entries[st.date];
           saveEntry(st.date, { ...e, note: e.note ? `${e.note}\n${text}` : text });
-          say(LISTEN[st.log.length % LISTEN.length]);
+          say(listenReply(text));
         } else {
           say('메모에 덧붙였어요. 아래 카드에서 저장해 주세요.');
           showSummary();
