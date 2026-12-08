@@ -2,13 +2,13 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Scrollog">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f4f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0f0f" media="(prefers-color-scheme: dark)">
 <title>Scrollog</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -17,49 +17,77 @@
 </head>
 <body>
 <main>
-  <!-- 오늘 기록 -->
+  <!-- 기록: 대화 / 직접 입력 -->
   <section id="tab-today" class="tab active" aria-labelledby="h-today">
     <header class="top">
       <h1 id="h-today">기록하기</h1>
-      <input type="date" id="date" aria-label="날짜">
+      <div class="seg" role="group" aria-label="기록 방식">
+        <button type="button" data-mode="chat" class="on">대화</button>
+        <button type="button" data-mode="form">직접 입력</button>
+      </div>
     </header>
 
-    <div class="card">
-      <h2>오늘 기분은 어땠나요?</h2>
-      <div class="moods" role="radiogroup" aria-label="기분">
-        <button type="button" role="radio" data-mood="1" aria-label="아주 나쁨"><span>😫</span><small>아주 나쁨</small></button>
-        <button type="button" role="radio" data-mood="2" aria-label="나쁨"><span>😕</span><small>나쁨</small></button>
-        <button type="button" role="radio" data-mood="3" aria-label="보통"><span>😐</span><small>보통</small></button>
-        <button type="button" role="radio" data-mood="4" aria-label="좋음"><span>🙂</span><small>좋음</small></button>
-        <button type="button" role="radio" data-mood="5" aria-label="아주 좋음"><span>😄</span><small>아주 좋음</small></button>
+    <!-- 대화 -->
+    <div id="chat-view">
+      <div class="chat-meta">
+        <span id="chat-date"></span>
+        <span id="chat-engine" class="badge"></span>
+        <button type="button" id="chat-reset" class="linkish">처음부터</button>
+      </div>
+      <div id="chat-log" class="chat-log" aria-live="polite"></div>
+      <div class="dock">
+        <div id="chat-chips" class="chips"></div>
+        <form id="chat-form" class="composer" autocomplete="off">
+          <textarea id="chat-input" rows="1" placeholder="메시지 입력" aria-label="메시지"></textarea>
+          <button type="submit" id="chat-send" aria-label="보내기">↑</button>
+        </form>
       </div>
     </div>
 
-    <div class="card">
-      <h2>총 사용 시간</h2>
-      <p class="hint">설정 › 스크린 타임 › 모든 활동 보기에서 확인할 수 있어요.</p>
-      <div class="duration">
-        <label><input type="number" id="hours" inputmode="numeric" min="0" max="24" placeholder="0"> 시간</label>
-        <label><input type="number" id="minutes" inputmode="numeric" min="0" max="59" placeholder="0"> 분</label>
+    <!-- 직접 입력 -->
+    <div id="form-view" hidden>
+      <div class="card row-between">
+        <h2 style="margin:0">날짜</h2>
+        <input type="date" id="date" aria-label="날짜">
       </div>
-    </div>
 
-    <div class="card">
-      <h2>많이 쓴 앱 <span class="optional">선택</span></h2>
-      <div id="apps"></div>
-      <button type="button" id="add-app" class="ghost">+ 앱 추가</button>
-    </div>
+      <div class="card">
+        <h2>기분은 어땠나요?</h2>
+        <div class="moods" role="radiogroup" aria-label="기분">
+          <button type="button" role="radio" data-mood="1" aria-label="아주 나쁨"><span>😫</span><small>아주 나쁨</small></button>
+          <button type="button" role="radio" data-mood="2" aria-label="나쁨"><span>😕</span><small>나쁨</small></button>
+          <button type="button" role="radio" data-mood="3" aria-label="보통"><span>😐</span><small>보통</small></button>
+          <button type="button" role="radio" data-mood="4" aria-label="좋음"><span>🙂</span><small>좋음</small></button>
+          <button type="button" role="radio" data-mood="5" aria-label="아주 좋음"><span>😄</span><small>아주 좋음</small></button>
+        </div>
+      </div>
 
-    <div class="card">
-      <h2>한 줄 메모 <span class="optional">선택</span></h2>
-      <textarea id="note" rows="3" placeholder="오늘 폰을 쓰면서 든 생각이나 있었던 일"></textarea>
-    </div>
+      <div class="card">
+        <h2>총 사용 시간</h2>
+        <p class="hint">설정 › 스크린 타임 › 모든 활동 보기에서 확인할 수 있어요.</p>
+        <div class="duration">
+          <label><input type="number" id="hours" inputmode="numeric" min="0" max="24" placeholder="0"> 시간</label>
+          <label><input type="number" id="minutes" inputmode="numeric" min="0" max="59" placeholder="0"> 분</label>
+        </div>
+      </div>
 
-    <button type="button" id="save" class="primary">저장</button>
-    <button type="button" id="delete" class="danger" hidden>이 날 기록 삭제</button>
+      <div class="card">
+        <h2>많이 쓴 앱 <span class="optional">선택</span></h2>
+        <div id="apps"></div>
+        <button type="button" id="add-app" class="ghost">+ 앱 추가</button>
+      </div>
+
+      <div class="card">
+        <h2>한 줄 메모 <span class="optional">선택</span></h2>
+        <textarea id="note" rows="3" placeholder="오늘 폰을 쓰면서 든 생각이나 있었던 일"></textarea>
+      </div>
+
+      <button type="button" id="save" class="primary">저장</button>
+      <button type="button" id="delete" class="danger" hidden>이 날 기록 삭제</button>
+    </div>
   </section>
 
-  <!-- 기록 목록 -->
+  <!-- 지난 기록 -->
   <section id="tab-history" class="tab" aria-labelledby="h-history">
     <header class="top"><h1 id="h-history">지난 기록</h1></header>
     <ul id="history" class="history"></ul>
@@ -76,10 +104,44 @@
       </div>
     </header>
     <div id="stats"></div>
+  </section>
+
+  <!-- 설정 -->
+  <section id="tab-settings" class="tab" aria-labelledby="h-settings">
+    <header class="top"><h1 id="h-settings">설정</h1></header>
+
+    <div class="card">
+      <h2>AI 대화 (Claude API)</h2>
+      <p class="hint">API 키를 넣으면 Claude가 대화 상대가 돼요. 비워두면 정해진 질문으로 대화해요.</p>
+      <label class="field">API 키
+        <span class="keywrap">
+          <input type="password" id="api-key" placeholder="sk-ant-..." autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button type="button" id="key-toggle" class="ghost small">보기</button>
+        </span>
+      </label>
+      <label class="field">모델
+        <select id="model">
+          <option value="claude-opus-5-5">Claude Opus 5.5 (기본 · 가장 똑똑함)</option>
+          <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (빠름 · 중간 비용)</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5 (가장 저렴)</option>
+        </select>
+      </label>
+      <div class="row">
+        <button type="button" id="key-save" class="primary inline">저장</button>
+        <button type="button" id="key-test" class="ghost">연결 확인</button>
+        <button type="button" id="key-clear" class="ghost danger-text">키 지우기</button>
+      </div>
+      <p id="key-status" class="hint" style="margin:10px 0 0"></p>
+      <details class="hint">
+        <summary>API 키는 어디서 받나요?</summary>
+        <p>console.anthropic.com에 가입하고 결제 수단을 등록한 뒤 API Keys 메뉴에서 만들 수 있어요. 쓴 만큼 요금이 나가고, Claude 구독과는 별개예요.</p>
+        <p>키는 이 기기의 브라우저에만 저장되고, 대화할 때 Anthropic 서버로만 전송돼요. 다른 사람과 같이 쓰는 기기에는 넣지 마세요.</p>
+      </details>
+    </div>
 
     <div class="card">
       <h2>백업</h2>
-      <p class="hint">기록은 이 아이폰 안에만 저장돼요. 가끔 백업 파일을 저장해 두세요.</p>
+      <p class="hint">기록은 이 기기 안에만 저장돼요. 가끔 백업 파일을 저장해 두세요. (API 키는 백업에 포함되지 않아요)</p>
       <div class="row">
         <button type="button" id="export" class="ghost">백업 파일 저장</button>
         <label class="ghost file">불러오기<input type="file" id="import" accept="application/json,.json" hidden></label>
@@ -89,14 +151,17 @@
 </main>
 
 <nav class="tabbar" aria-label="탭">
-  <button type="button" data-tab="today" class="on"><span>✏️</span>기록</button>
+  <button type="button" data-tab="today" class="on"><span>💬</span>기록</button>
   <button type="button" data-tab="history"><span>📅</span>지난 기록</button>
   <button type="button" data-tab="stats"><span>📊</span>통계</button>
+  <button type="button" data-tab="settings"><span>⚙️</span>설정</button>
 </nav>
 
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="tip" class="tip" hidden></div>
 
 <script src="app.js"></script>
+<script src="ai.js"></script>
+<script src="chat.js"></script>
 </body>
 </html>

@@ -1,0 +1,377 @@
+'use strict';
+
+// ───────── 대화로 기록하기 ─────────
+// API 키가 있으면 Claude 와 대화하고(ai), 없으면 정해진 질문을 차례로 건네요(script).
+// 오늘 대화는 localStorage 에 저장돼서 앱을 껐다 켜도 이어져요.
+const CHAT_KEY = 'scrollog.chat.v1';
+
+const Chat = (() => {
+  let st = null;      // 오늘 대화 상태
+  let busy = false;   // AI 응답 기다리는 중
+
+  const emptyDraft = () => ({ mood: null, minutes: null, apps: [], note: '' });
+  const persistChat = () => localStorage.setItem(CHAT_KEY, JSON.stringify(st));
+
+  function loadChat() {
+    try {
+      const s = JSON.parse(localStorage.getItem(CHAT_KEY));
+      if (s && s.date === today()) return s;
+    } catch { /* 새로 시작 */ }
+    return null;
+  }
+
+  function newChat() {
+    const saved = entries[today()];
+    st = {
+      date: today(),
+      engine: AI.hasKey() ? 'ai' : 'script',
+      log: [],          // 화면에 보이는 말풍선 [{who:'bot'|'me'|'sys', text, kind?}]
+      api: [],          // Claude 에 보내는 대화 [{role, content}]
+      draft: saved ? { mood: saved.mood, minutes: saved.minutes, apps: saved.apps || [], note: saved.note || '' } : emptyDraft(),
+      asked: {},        // 정해진 질문 모드: 이미 물어본 항목
+      step: null,       // 정해진 질문 모드: 지금 답을 기다리는 항목
+      chips: [],
+      saved: !!saved,
+      pending: null,    // 실패해서 다시 보낼 메시지
+    };
+  }
+
+  // ───── 화면 ─────
+  function bubble(m) {
+    const el = document.createElement('div');
+    el.className = `msg ${m.who}${m.kind ? ' ' + m.kind : ''}`;
+    if (m.kind === 'summary') el.append(summaryCard(m.data));
+    else el.textContent = m.text;
+    return el;
+  }
+
+  function summaryCard(d) {
+    const box = document.createElement('div');
+    box.className = 'summary';
+    const title = document.createElement('div');
+    title.className = 'summary-title';
+    title.textContent = `${prettyDate(st.date)} 기록`;
+    const rows = [
+      ['기분', d.mood ? `${MOODS[d.mood]} ${MOOD_LABEL[d.mood]}` : '–'],
+      ['사용 시간', fmtMin(d.minutes)],
+      ['많이 쓴 앱', d.apps && d.apps.length ? d.apps.map(a => `${a.name} ${fmtMin(a.minutes)}`).join(', ') : '–'],
+      ['메모', d.note || '–'],
+    ];
+    const dl = document.createElement('dl');
+    rows.forEach(([k, v]) => {
+      const dt = document.createElement('dt'); dt.textContent = k;
+      const dd = document.createElement('dd'); dd.textContent = v;
+      dl.append(dt, dd);
+    });
+    const actions = document.createElement('div');
+    actions.className = 'row';
+    const save = document.createElement('button');
+    save.type = 'button'; save.className = 'primary inline'; save.textContent = st.saved ? '다시 저장' : '저장';
+    save.addEventListener('click', () => doSave(d));
+    const edit = document.createElement('button');
+    edit.type = 'button'; edit.className = 'ghost'; edit.textContent = '직접 고치기';
+    edit.addEventListener('click', () => openForm(d));
+    actions.append(save, edit);
+    box.append(title, dl, actions);
+    return box;
+  }
+
+  function render() {
+    $('#chat-date').textContent = `${prettyDate(st.date)}`;
+    $('#chat-engine').textContent = st.engine === 'ai' ? 'Claude' : '기본 질문';
+    $('#chat-engine').title = st.engine === 'ai' ? 'Claude API 로 대화 중' : '설정에서 API 키를 넣으면 Claude 와 대화할 수 있어요';
+    const log = $('#chat-log');
+    log.innerHTML = '';
+    st.log.forEach(m => log.append(bubble(m)));
+    if (busy) {
+      const t = document.createElement('div');
+      t.className = 'msg bot typing'; t.setAttribute('aria-label', '입력 중');
+      t.innerHTML = '<i></i><i></i><i></i>';
+      log.append(t);
+    }
+    const chips = $('#chat-chips');
+    chips.innerHTML = '';
+    if (!busy) st.chips.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.textContent = c;
+      b.addEventListener('click', () => onUser(c));
+      chips.append(b);
+    });
+    $('#chat-send').disabled = busy;
+    requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+  }
+
+  const say = (text, kind) => st.log.push({ who: 'bot', text, kind });
+  const showSummary = () => st.log.push({ who: 'bot', kind: 'summary', data: JSON.parse(JSON.stringify(st.draft)) });
+
+  // ───── 저장 / 직접 고치기 ─────
+  function doSave(d) {
+    if (!d.mood) { toast('기분이 있어야 저장할 수 있어요'); return; }
+    saveEntry(st.date, { mood: d.mood, minutes: d.minutes ?? null, apps: d.apps || [], note: d.note || '' });
+    st.saved = true;
+    say('저장했어요! 통계 탭에서 그동안의 흐름을 볼 수 있어요. 내일 또 이야기해요 🙌');
+    st.chips = [];
+    persistChat(); render();
+    toast('저장했어요');
+  }
+
+  function openForm(d) {
+    fillForm(st.date);
+    setMood(d.mood);
+    $('#hours').value = d.minutes != null ? Math.floor(d.minutes / 60) : '';
+    $('#minutes').value = d.minutes != null ? d.minutes % 60 : '';
+    $('#note').value = d.note || '';
+    $('#apps').innerHTML = '';
+    (d.apps && d.apps.length ? d.apps : [{ name: '', minutes: '' }]).forEach(a => appRow(a.name, a.minutes));
+    setMode('form');
+    window.scrollTo(0, 0);
+  }
+
+  // ───── 사용자 입력 ─────
+  function onUser(text) {
+    text = text.trim();
+    if (!text || busy) return;
+    if (text === '처음부터 다시 기록') { restart(false); return; }
+    if (text === '정해진 질문으로 할게요') { switchToScript(); return; }
+    if (text === '다시 시도' && st.pending) { const p = st.pending; st.pending = null; st.log.pop(); askAI(p, true); return; }
+    st.log.push({ who: 'me', text });
+    st.chips = [];
+    if (st.engine === 'ai') askAI(text);
+    else scriptAnswer(text);
+  }
+
+  // ───── Claude 모드 ─────
+  async function askAI(text, retry) {
+    if (!retry) st.pending = null;
+    st.api.push({ role: 'user', content: text });
+    busy = true; persistChat(); render();
+    try {
+      const { data, raw } = await AI.chat(st.api, {
+        date: st.date, saved: entries[st.date] || null, draft: st.draft, recent: recentSummary(st.date),
+      });
+      st.api.push({ role: 'assistant', content: raw });
+      mergeDraft(data);
+      say(data.reply);
+      st.chips = (data.quick_replies || []).slice(0, 5);
+      if (data.done && st.draft.mood) showSummary();
+    } catch (e) {
+      st.api.pop();   // 실패한 메시지는 대화 기록에서 빼고, 다시 보낼 수 있게 보관
+      st.pending = text;
+      st.log.push({ who: 'sys', text: e.message, kind: 'error' });
+      st.chips = e.kind === 'auth' || e.kind === 'nokey' ? ['정해진 질문으로 할게요'] : ['다시 시도', '정해진 질문으로 할게요'];
+    } finally {
+      busy = false; persistChat(); render();
+    }
+  }
+
+  function mergeDraft(d) {
+    if (d.mood != null) st.draft.mood = d.mood;
+    if (d.minutes != null) st.draft.minutes = d.minutes;
+    if (Array.isArray(d.apps) && d.apps.length) st.draft.apps = d.apps.filter(a => a.name);
+    if (d.note) st.draft.note = d.note;
+  }
+
+  function startAI() {
+    st.api = [];
+    askAI('(사용자가 앱을 열었어요. 오늘 날짜의 대화를 시작해 주세요. 이미 저장된 기록이 있다면 그걸 알고 있다는 걸 짧게 언급하세요.)');
+    // 시작 신호는 화면에 보이지 않게 해요
+  }
+
+  // ───── 정해진 질문 모드 ─────
+  const MOOD_CHIPS = ['😄 아주 좋음', '🙂 좋음', '😐 보통', '😕 나쁨', '😫 아주 나쁨'];
+  const SKIP = /^(건너뛰기|건너뛸게요|없어요|없음|패스|skip|몰라요|모르겠어요|잘 모르겠어요|-)$/i;
+
+  function parseMood(t) {
+    for (const [v, e] of Object.entries(MOODS)) if (t.includes(e)) return Number(v);
+    const n = t.match(/^[1-5]$/); if (n) return Number(n[0]);
+    if (/아주\s*좋|최고|행복|신나/.test(t)) return 5;
+    if (/아주\s*나쁨|아주\s*나빠|최악|끔찍/.test(t)) return 1;
+    if (/나쁨|나빠|별로|우울|힘들|짜증|슬퍼/.test(t)) return 2;
+    if (/보통|그냥|무난|그럭저럭|평범/.test(t)) return 3;
+    if (/좋/.test(t)) return 4;
+    return null;
+  }
+
+  // "3시간 20분", "3h20m", "3:20", "200분", "2.5시간", "3" → 분
+  function parseDuration(t) {
+    const s = t.replace(/\s+/g, '').toLowerCase();
+    let m = s.match(/^(\d{1,2}):(\d{1,2})$/);
+    if (m) return Number(m[1]) * 60 + Number(m[2]);
+    const h = s.match(/(\d+(?:\.\d+)?)(시간|h|hr|hours?)/);
+    const mm = s.match(/(\d+)(분|m|min|mins|minutes?)(?![a-z])/);
+    if (h || mm) {
+      let total = (h ? Math.round(parseFloat(h[1]) * 60) : 0) + (mm ? Number(mm[1]) : 0);
+      if (h && !mm && /반/.test(s)) total += 30;
+      return total;
+    }
+    m = s.match(/^(\d+(?:\.\d+)?)$/);
+    if (m) { const v = parseFloat(m[1]); return v <= 24 ? Math.round(v * 60) : Math.round(v); }
+    return null;
+  }
+
+  // "유튜브 1시간, 인스타 30분" → [{name, minutes}]
+  function parseApps(t) {
+    return t.split(/[,，\n]|그리고|랑|하고/).map(x => x.trim()).filter(Boolean).map(part => {
+      const m = part.match(/^(.*?)\s*((?:\d[\d.:]*\s*(?:시간|h|hr|분|m|min)?\s*)+반?)$/i);
+      if (m && m[1].trim()) return { name: m[1].trim(), minutes: parseDuration(m[2]) ?? 0 };
+      return { name: part, minutes: 0 };
+    });
+  }
+
+  function moodReaction(v) {
+    return { 1: '많이 힘든 하루였네요. 😢', 2: '그런 날도 있죠.', 3: '무난한 하루였군요.', 4: '좋은 하루였네요!', 5: '최고의 하루였네요! 🎉' }[v];
+  }
+  function timeReaction(min) {
+    if (min == null) return '괜찮아요, 나중에 직접 입력 탭에서 넣어도 돼요.';
+    const r = recentSummary(st.date);
+    if (r.avgMinutes != null) {
+      const diff = min - r.avgMinutes;
+      if (diff >= 30) return `${fmtMin(min)}! 최근 평균(${fmtMin(r.avgMinutes)})보다 ${fmtMin(diff)} 더 썼네요.`;
+      if (diff <= -30) return `${fmtMin(min)}, 최근 평균보다 ${fmtMin(-diff)} 덜 썼어요 👏`;
+      return `${fmtMin(min)}, 평소와 비슷하네요.`;
+    }
+    return `${fmtMin(min)} 썼군요.`;
+  }
+
+  // 아직 안 물어본 다음 질문
+  function scriptNext() {
+    const d = st.draft, a = st.asked;
+    if (!d.mood) {
+      st.step = 'mood';
+      say('오늘 하루 기분은 어땠어요?');
+      st.chips = MOOD_CHIPS;
+    } else if (!a.minutes && d.minutes == null) {
+      st.step = 'minutes';
+      say('오늘 폰은 얼마나 썼어요? 설정 › 스크린 타임에서 볼 수 있어요. (예: 3시간 20분)');
+      st.chips = ['1시간', '2시간', '3시간', '4시간', '5시간 이상', '잘 모르겠어요'];
+    } else if (!a.apps && !(d.apps && d.apps.length)) {
+      st.step = 'apps';
+      say('가장 많이 쓴 앱은 뭐였어요? (예: 유튜브 1시간, 인스타 30분)');
+      st.chips = ['건너뛰기'];
+    } else if (!a.note && !d.note) {
+      st.step = 'note';
+      say(d.mood <= 2 ? '무슨 일이 있었는지 한 줄로 남겨볼까요? 털어놓기만 해도 조금 나아질 수 있어요.'
+        : '오늘 있었던 일이나 폰을 쓰며 든 생각을 한 줄로 남겨볼까요?');
+      st.chips = ['건너뛰기'];
+    } else {
+      st.step = 'done';
+      say('오늘 기록을 정리했어요. 확인하고 저장해 주세요.');
+      showSummary();
+      st.chips = [];
+    }
+  }
+
+  function scriptAnswer(text) {
+    const d = st.draft;
+    switch (st.step) {
+      case 'mood': {
+        const v = parseMood(text);
+        if (!v) { say('아래 버튼에서 가장 가까운 기분을 골라주세요.'); st.chips = MOOD_CHIPS; break; }
+        d.mood = v; st.asked.mood = true;
+        say(moodReaction(v)); scriptNext(); break;
+      }
+      case 'minutes': {
+        let v = SKIP.test(text) ? null : text.includes('이상') ? parseDuration(text.replace('이상', '')) : parseDuration(text);
+        if (v == null && !SKIP.test(text)) { say('시간을 이해하지 못했어요. "3시간 20분"이나 "200분"처럼 적어주세요.'); st.chips = ['잘 모르겠어요']; break; }
+        d.minutes = v; st.asked.minutes = true;
+        say(timeReaction(v)); scriptNext(); break;
+      }
+      case 'apps': {
+        st.asked.apps = true;
+        if (!SKIP.test(text)) {
+          d.apps = parseApps(text);
+          if (d.apps.length) say(`${d.apps[0].name}을(를) 많이 썼군요.`);
+        }
+        scriptNext(); break;
+      }
+      case 'note': {
+        st.asked.note = true;
+        if (!SKIP.test(text)) { d.note = text; say('적어둘게요. ✍️'); }
+        scriptNext(); break;
+      }
+      default: {
+        say(st.saved ? '오늘 기록은 저장됐어요. 고치고 싶으면 위의 "처음부터"를 누르거나 직접 입력 탭에서 고칠 수 있어요.'
+          : '위의 정리 카드에서 저장을 눌러주세요.');
+        st.chips = st.saved ? ['처음부터 다시 기록'] : [];
+      }
+    }
+    persistChat(); render();
+  }
+
+  function startScript() {
+    if (st.saved) {
+      say('오늘 기록이 이미 저장되어 있어요. 다시 기록할까요?');
+      showSummary();
+      st.step = 'done';
+      st.chips = ['처음부터 다시 기록'];
+    } else {
+      const h = new Date().getHours();
+      say(h < 12 ? '좋은 아침이에요! ☀️' : h < 18 ? '안녕하세요! 오늘 하루 어떻게 보내고 있어요?' : '오늘 하루도 수고했어요. 🌙');
+      scriptNext();
+    }
+    persistChat(); render();
+  }
+
+  function switchToScript() {
+    st.engine = 'script'; st.pending = null;
+    say('알겠어요. 정해진 질문으로 이어갈게요.');
+    scriptNext();
+    persistChat(); render();
+  }
+
+  // ───── 시작 / 초기화 ─────
+  function begin() {
+    if (st.engine === 'ai') { busy = false; render(); startAI(); }
+    else startScript();
+  }
+
+  function restart(confirmFirst = true) {
+    if (confirmFirst && st.log.length > 1 && !confirm('오늘 대화를 처음부터 다시 시작할까요? (저장된 기록은 지워지지 않아요)')) return;
+    newChat();
+    if (st.saved) { st.draft = emptyDraft(); st.saved = false; } // 다시 기록: 빈 상태에서 시작
+    begin();
+  }
+
+  function show() {
+    if (!st || st.date !== today()) {
+      st = loadChat();
+      if (!st) { newChat(); begin(); return; }
+    }
+    render();
+  }
+
+  // 설정에서 키를 바꾸면, 아직 대화를 거의 안 했을 때만 새 방식으로 다시 시작
+  function engineChanged() {
+    const want = AI.hasKey() ? 'ai' : 'script';
+    if (!st || st.engine === want) return;
+    const userTurns = st.log.filter(m => m.who === 'me').length;
+    if (userTurns === 0) { newChat(); begin(); }
+    else {
+      st.log.push({ who: 'sys', text: want === 'ai' ? 'API 키가 생겼어요. "처음부터"를 누르면 Claude와 대화할 수 있어요.' : 'API 키가 없어져서 정해진 질문으로 이어가요.', kind: 'note' });
+      if (want === 'script') { st.engine = 'script'; scriptNext(); }
+      persistChat(); render();
+    }
+  }
+
+  // ───── 입력창 ─────
+  const input = $('#chat-input');
+  const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; };
+  input.addEventListener('input', grow);
+  input.addEventListener('keydown', e => {
+    // 한글 조합 중 Enter 는 무시 (안 그러면 마지막 글자가 두 번 보내져요)
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault(); $('#chat-form').requestSubmit();
+    }
+  });
+  $('#chat-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const t = input.value; input.value = ''; grow();
+    onUser(t);
+  });
+  $('#chat-reset').addEventListener('click', () => restart(true));
+
+  return { show, engineChanged, _parse: { parseDuration, parseApps, parseMood } };
+})();
+
+window.Chat = Chat; // app.js, ai.js 에서 window.Chat 으로 찾아요
+Chat.show();

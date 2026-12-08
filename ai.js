@@ -1,0 +1,179 @@
+'use strict';
+
+// ───────── AI 설정 (API 키, 모델) ─────────
+// 키는 이 기기의 localStorage 에만 저장되고, 대화할 때 Anthropic API 로만 전송돼요.
+const SETTINGS_KEY = 'scrollog.settings.v1';
+const DEFAULT_MODEL = 'claude-opus-5-5';
+const SDK_URL = 'https://esm.sh/@anthropic-ai/sdk@1.18.0';
+
+function loadSettings() {
+  try { return { model: DEFAULT_MODEL, apiKey: '', ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) }; }
+  catch { return { model: DEFAULT_MODEL, apiKey: '' }; }
+}
+function saveSettings(s) { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); }
+
+const AI = (() => {
+  let Anthropic = null;
+  let client = null, clientKey = null;
+
+  // SDK 는 키가 있을 때만 불러와요 (키가 없으면 인터넷 없이도 앱이 동작)
+  async function getClient() {
+    const { apiKey } = loadSettings();
+    if (!apiKey) throw Object.assign(new Error('API 키가 없어요'), { kind: 'nokey' });
+    if (!Anthropic) Anthropic = (await import(SDK_URL)).default;
+    if (!client || clientKey !== apiKey) {
+      // 브라우저에서 직접 부르는 건 사용자가 자기 기기에 자기 키를 넣는 경우에만 괜찮아요.
+      client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+      clientKey = apiKey;
+    }
+    return client;
+  }
+
+  function friendlyError(err) {
+    if (err.kind) return err;
+    let kind = 'other', message = err.message || '알 수 없는 오류';
+    if (Anthropic && err instanceof Anthropic.AuthenticationError) { kind = 'auth'; message = 'API 키가 올바르지 않아요. 설정에서 확인해 주세요.'; }
+    else if (Anthropic && err instanceof Anthropic.PermissionDeniedError) { kind = 'auth'; message = '이 키로는 사용할 수 없는 모델이에요. 설정에서 다른 모델을 골라보세요.'; }
+    else if (Anthropic && err instanceof Anthropic.RateLimitError) { kind = 'rate'; message = '요청이 많아 잠시 쉬어야 해요. 조금 뒤에 다시 시도해 주세요.'; }
+    else if (Anthropic && err instanceof Anthropic.BadRequestError) { kind = 'bad'; message = `요청 오류: ${err.message}`; }
+    else if (Anthropic && err instanceof Anthropic.APIConnectionError) { kind = 'network'; message = '인터넷 연결을 확인해 주세요.'; }
+    else if (Anthropic && err instanceof Anthropic.APIError) { kind = 'api'; message = `API 오류 (${err.status}): ${err.message}`; }
+    else if (err instanceof TypeError) { kind = 'network'; message = 'AI 모듈을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'; }
+    return Object.assign(new Error(message), { kind });
+  }
+
+  // Claude 가 매 턴 돌려주는 형식: 답장 + 지금까지 파악한 오늘 기록
+  const SCHEMA = {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      reply: { type: 'string', description: '사용자에게 보여줄 답장 (한국어, 1~3문장)' },
+      quick_replies: { type: 'array', items: { type: 'string' }, description: '사용자가 누를 수 있는 짧은 답 후보 0~5개' },
+      mood: { anyOf: [{ type: 'integer', enum: [1, 2, 3, 4, 5] }, { type: 'null' }] },
+      minutes: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
+      apps: {
+        type: 'array',
+        items: {
+          type: 'object', additionalProperties: false,
+          properties: { name: { type: 'string' }, minutes: { type: 'integer' } },
+          required: ['name', 'minutes'],
+        },
+      },
+      note: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+      done: { type: 'boolean' },
+    },
+    required: ['reply', 'quick_replies', 'mood', 'minutes', 'apps', 'note', 'done'],
+  };
+
+  const SYSTEM = `당신은 "Scrollog" 앱 안에서 사용자의 하루를 함께 돌아보는 다정한 대화 상대예요.
+사용자는 스마트폰 사용 시간과 그날의 기분을 기록하려고 해요. 대화를 통해 아래 정보를 자연스럽게 알아내세요.
+
+- mood: 오늘 기분 1~5 (1 아주 나쁨, 2 나쁨, 3 보통, 4 좋음, 5 아주 좋음)
+- minutes: 오늘 스마트폰 총 사용 시간(분). 아이폰 설정 › 스크린 타임에서 확인할 수 있다고 알려줘도 좋아요.
+- apps: 많이 쓴 앱과 앱별 사용 시간(분). 모르면 빈 배열.
+- note: 오늘 있었던 일이나 폰을 쓰며 든 생각을 사용자의 말투를 살려 한두 문장으로 정리한 메모.
+
+대화 원칙:
+- 한 번에 하나만 물어보세요. 답장은 짧게 1~3문장, 반말 말고 부드러운 존댓말.
+- 사용자의 감정에 먼저 공감하고, 폰을 많이 썼다고 훈계하거나 조언을 늘어놓지 마세요.
+- 사용자가 먼저 여러 정보를 말하면 한꺼번에 받아들이고, 빠진 것만 물어보세요.
+- 기분이 숫자로 안 나오면 사용자의 표현에서 가장 가까운 단계를 추측하세요. 애매하면 확인하세요.
+- 시간 표현("세 시간 반", "3h20m", "200분")은 분으로 바꾸세요.
+- 앱 정보와 메모는 사용자가 원하지 않으면 건너뛰어도 돼요.
+- 참고 정보(최근 기록)가 있으면 "어제보다 덜 쓰셨네요"처럼 가볍게 활용해도 좋아요.
+- quick_replies 에는 사용자가 다음에 누를 만한 짧은 답을 넣으세요. 기분을 물을 땐 "😄 아주 좋음" 같은 다섯 단계를 넣으세요.
+
+출력 규칙:
+- mood, minutes, apps, note 에는 대화 전체에서 지금까지 알아낸 오늘의 값을 매번 모두 다시 채우세요. 모르는 값은 null(apps 는 빈 배열).
+- mood 와 minutes 를 알아냈고 앱·메모까지 물어봤다면(또는 사용자가 건너뛰었다면) done 을 true 로 하고, reply 에서 기록을 정리했다고 짧게 말하며 마무리하세요.
+- 사용자가 저장 후 대화를 이어가면 계속 대화하되 값이 바뀌면 반영하세요.`;
+
+  function contextBlock(ctx) {
+    const lines = [`오늘 날짜: ${ctx.date}`];
+    if (ctx.saved) lines.push(`이 날짜에 이미 저장된 기록: ${JSON.stringify(ctx.saved)}`);
+    lines.push(`지금까지 파악한 값: ${JSON.stringify(ctx.draft)}`);
+    const r = ctx.recent;
+    if (r && r.days) {
+      lines.push(`최근 7일 중 ${r.days}일 기록 · 하루 평균 사용 ${r.avgMinutes ?? '정보 없음'}분 · 평균 기분 ${r.avgMood ?? '정보 없음'}`);
+      if (r.yesterday) lines.push(`어제: 기분 ${r.yesterday.mood}, 사용 ${r.yesterday.minutes ?? '정보 없음'}분`);
+    }
+    return `참고 정보 (사용자에게 그대로 읽어주지 마세요)\n${lines.join('\n')}`;
+  }
+
+  // messages: [{role:'user'|'assistant', content:string}] — user 로 끝나야 해요
+  async function chat(messages, ctx) {
+    const c = await getClient().catch(e => { throw friendlyError(e); });
+    const { model } = loadSettings();
+    const params = {
+      model,
+      max_tokens: 16000,
+      system: [{ type: 'text', text: SYSTEM }, { type: 'text', text: contextBlock(ctx) }],
+      messages,
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+    };
+    let res;
+    try {
+      // Opus/Sonnet 은 안전 필터가 거절하면 다른 모델로 이어서 답하도록 설정
+      res = model === 'claude-haiku-5-5'
+        ? await c.messages.create(params)
+        : await c.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
+    } catch (e) { throw friendlyError(e); }
+
+    if (res.stop_reason === 'refusal') throw Object.assign(new Error('이 내용에는 답하기 어렵다고 해요. 다르게 말해 볼까요?'), { kind: 'refusal' });
+    if (res.stop_reason === 'max_tokens') throw Object.assign(new Error('답이 너무 길어 중간에 끊겼어요. 다시 시도해 주세요.'), { kind: 'other' });
+    const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    let data;
+    try { data = JSON.parse(text); } catch { throw Object.assign(new Error('AI 답을 읽지 못했어요. 다시 시도해 주세요.'), { kind: 'other' }); }
+    return { data, raw: text };
+  }
+
+  // 토큰을 쓰지 않는 연결 확인
+  async function test() {
+    try {
+      const c = await getClient();
+      const m = await c.models.retrieve(loadSettings().model);
+      return m.display_name || m.id;
+    } catch (e) { throw friendlyError(e); }
+  }
+
+  const hasKey = () => !!loadSettings().apiKey;
+  return { chat, test, hasKey };
+})();
+
+// ───────── 설정 화면 ─────────
+(() => {
+  const s = loadSettings();
+  $('#api-key').value = s.apiKey;
+  $('#model').value = s.model;
+  const status = msg => { $('#key-status').textContent = msg; };
+  status(s.apiKey ? 'API 키가 저장되어 있어요. 대화에 Claude를 써요.' : 'API 키가 없어서 정해진 질문으로 대화해요.');
+
+  $('#key-toggle').addEventListener('click', () => {
+    const i = $('#api-key'); const show = i.type === 'password';
+    i.type = show ? 'text' : 'password'; $('#key-toggle').textContent = show ? '숨기기' : '보기';
+  });
+  $('#key-save').addEventListener('click', () => {
+    saveSettings({ apiKey: $('#api-key').value.trim(), model: $('#model').value });
+    status(AI.hasKey() ? '저장했어요. 이제 대화에 Claude를 써요.' : '키를 비웠어요. 정해진 질문으로 대화해요.');
+    toast('설정을 저장했어요');
+    if (window.Chat) Chat.engineChanged();
+  });
+  $('#model').addEventListener('change', () => {
+    saveSettings({ ...loadSettings(), model: $('#model').value });
+    toast('모델을 바꿨어요');
+  });
+  $('#key-test').addEventListener('click', async () => {
+    saveSettings({ apiKey: $('#api-key').value.trim(), model: $('#model').value });
+    if (!AI.hasKey()) { status('먼저 API 키를 입력해 주세요.'); return; }
+    status('확인하는 중…');
+    try { status(`연결됐어요 ✓ (${await AI.test()})`); if (window.Chat) Chat.engineChanged(); }
+    catch (e) { status(`연결 실패: ${e.message}`); }
+  });
+  $('#key-clear').addEventListener('click', () => {
+    if (!confirm('API 키를 지울까요?')) return;
+    saveSettings({ ...loadSettings(), apiKey: '' });
+    $('#api-key').value = '';
+    status('키를 지웠어요. 정해진 질문으로 대화해요.');
+    if (window.Chat) Chat.engineChanged();
+  });
+})();

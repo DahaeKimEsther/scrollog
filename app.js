@@ -45,9 +45,43 @@ function showTab(name) {
   hideTip();
   if (name === 'history') renderHistory();
   if (name === 'stats') renderStats();
+  if (name === 'today' && !$('#chat-view').hidden && window.Chat) Chat.show();
   window.scrollTo(0, 0);
 }
 $$('.tabbar button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+// 기록 탭 안의 '대화 / 직접 입력' 전환
+function setMode(mode) {
+  $('#chat-view').hidden = mode !== 'chat';
+  $('#form-view').hidden = mode !== 'form';
+  $$('#tab-today .seg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  if (mode === 'chat' && window.Chat) Chat.show();
+}
+$$('#tab-today .seg button').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.mode === 'form') fillForm($('#date').value || today());
+  setMode(b.dataset.mode);
+}));
+
+// 대화 화면에서도 쓰는 저장 함수
+function saveEntry(date, data) {
+  entries[date] = { ...data, updatedAt: Date.now() };
+  persist(entries);
+}
+
+// 최근 7일 요약 (대화에서 참고하는 정보)
+function recentSummary(excludeDate) {
+  const days = daysBack(8).filter(d => d !== excludeDate).slice(-7);
+  const rows = days.map(d => entries[d]).filter(Boolean);
+  const mins = rows.filter(r => r.minutes != null).map(r => r.minutes);
+  const moods = rows.map(r => r.mood).filter(Boolean);
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  return {
+    days: rows.length,
+    avgMinutes: mins.length ? Math.round(avg(mins)) : null,
+    avgMood: moods.length ? Math.round(avg(moods) * 10) / 10 : null,
+    yesterday: entries[ymd(y)] || null,
+  };
+}
 
 // ───────── 기록하기 ─────────
 let mood = null;
@@ -93,8 +127,7 @@ $('#save').addEventListener('click', () => {
     name: r.querySelector('.app-name').value.trim(),
     minutes: parseInt(r.querySelector('.app-min').value, 10) || 0,
   })).filter(a => a.name);
-  entries[date] = { mood, minutes, apps, note: $('#note').value.trim(), updatedAt: Date.now() };
-  persist(entries);
+  saveEntry(date, { mood, minutes, apps, note: $('#note').value.trim() });
   fillForm(date);
   toast('저장했어요');
 });
@@ -120,7 +153,7 @@ function renderHistory() {
       <span><span class="d">${prettyDate(d)}</span><span class="n">${esc(sub)}</span></span>
       <span class="t">${fmtMin(e.minutes)}</span></button></li>`;
   }).join('');
-  $$('#history button').forEach(b => b.addEventListener('click', () => { fillForm(b.dataset.date); showTab('today'); }));
+  $$('#history button').forEach(b => b.addEventListener('click', () => { fillForm(b.dataset.date); showTab('today'); setMode('form'); }));
 }
 
 // ───────── 통계 ─────────

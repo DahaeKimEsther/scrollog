@@ -40,6 +40,7 @@ button, input, textarea { font: inherit; color: inherit; }
 
 .tab { display: none; padding-bottom: 24px; }
 .tab.active { display: block; }
+#tab-today { padding-bottom: 0; }
 
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0 8px; }
 h1 { font-size: 28px; margin: 0; letter-spacing: -0.02em; }
@@ -151,3 +152,59 @@ table.data th { color: var(--text-secondary); font-weight: 500; }
   opacity: 0; transition: .2s; pointer-events: none;
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ───────── 대화 ───────── */
+.chat-meta { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 13px; margin: 4px 0 8px; }
+.chat-meta .linkish { margin-left: auto; font-size: 13px; }
+.badge { background: var(--surface-1); border-radius: 999px; padding: 2px 8px; font-size: 12px; }
+.chat-log { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 12px; min-height: 40vh; }
+.msg { max-width: 82%; padding: 10px 14px; border-radius: 18px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.msg.bot { align-self: flex-start; background: var(--surface-1); border-bottom-left-radius: 6px; }
+.msg.me { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 6px; }
+.msg.sys { align-self: center; max-width: 92%; font-size: 13px; color: var(--text-secondary); background: none; text-align: center; padding: 4px 8px; }
+.msg.sys.error { color: var(--danger); }
+.msg.summary { padding: 0; background: none; max-width: 92%; width: 92%; }
+.summary { background: var(--surface-1); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; }
+.summary-title { font-weight: 700; margin-bottom: 8px; }
+.summary dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 0 12px; font-size: 15px; }
+.summary dt { color: var(--text-secondary); }
+.summary dd { margin: 0; }
+.typing { display: inline-flex; gap: 4px; padding: 14px 16px; }
+.typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-secondary); opacity: .4; animation: blink 1.2s infinite; }
+.typing i:nth-child(2) { animation-delay: .2s; }
+.typing i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: .9; } }
+
+.dock {
+  position: sticky; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 5;
+  background: linear-gradient(to bottom, transparent, var(--bg) 14px); padding-top: 14px; margin: 0 -16px; padding-left: 16px; padding-right: 16px;
+}
+.chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip {
+  flex: none; border: 1px solid var(--line); background: var(--surface-1); color: var(--text-primary);
+  border-radius: 999px; padding: 8px 14px; font-size: 15px; cursor: pointer; white-space: nowrap;
+}
+.composer { display: flex; gap: 8px; align-items: flex-end; padding-bottom: 8px; }
+.composer textarea {
+  flex: 1; resize: none; background: var(--surface-1); border: 1px solid var(--line); border-radius: 20px;
+  padding: 10px 14px; max-height: 120px; line-height: 1.35;
+}
+.composer button {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--accent); color: #fff;
+  font-size: 20px; font-weight: 700; cursor: pointer;
+}
+.composer button:disabled { opacity: .4; }
+
+/* ───────── 설정 ───────── */
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--text-secondary); margin-bottom: 12px; }
+.keywrap { display: flex; gap: 8px; }
+.keywrap input { flex: 1; font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
+select { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--text-primary); font: inherit; }
+.primary.inline { width: auto; margin-top: 0; }
+.ghost.small { padding: 8px 12px; font-size: 14px; }
+.danger-text { color: var(--danger); }
+.row-between { display: flex; align-items: center; justify-content: space-between; }
+details.hint { margin-top: 12px; }
+details.hint summary { cursor: pointer; color: var(--accent); }
+details.hint p { margin: 8px 0 0; }
