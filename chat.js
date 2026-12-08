@@ -352,7 +352,7 @@ const Chat = (() => {
   }
 
   function switchToScript() {
-    st.engine = 'script'; st.pending = null;
+    st.engine = 'script'; st.pending = null; st.userChoseScript = true;
     say('알겠어요. 정해진 질문으로 이어갈게요.');
     scriptNext();
     persistChat(); render();
@@ -376,20 +376,45 @@ const Chat = (() => {
       st = loadChat();
       if (!st) { newChat(); begin(); return; }
     }
+    engineChanged(false);   // 키 상태가 대화 방식과 다르면 맞춰요 (예: 대화 시작 후 키를 넣은 경우)
     render();
   }
 
-  // 설정에서 키를 바꾸면, 아직 대화를 거의 안 했을 때만 새 방식으로 다시 시작
-  function engineChanged() {
+  // 정해진 질문으로 나눈 대화를 Claude 가 이어받을 수 있게 대화 기록(api)으로 바꿔요
+  function logToApi() {
+    const api = [{ role: 'user', content: '(앞부분은 앱의 정해진 질문으로 나눈 대화예요. 이어서 대화해 주세요.)' }];
+    st.log.forEach(m => {
+      if (m.who === 'sys' || m.kind === 'summary') return;
+      const role = m.who === 'me' ? 'user' : 'assistant';
+      const last = api[api.length - 1];
+      if (last.role === role) last.content += `\n${m.text}`;   // 같은 쪽 말은 하나로 합쳐요
+      else api.push({ role, content: m.text });
+    });
+    if (api[api.length - 1].role === 'user') api.pop();          // 다음 사용자 메시지가 이어 붙도록 assistant 로 끝내요
+    return api;
+  }
+
+  // 설정에서 키를 넣거나 지우면, 진행 중인 대화도 바로 그 방식으로 이어가요
+  // fromSettings=false: 앱을 다시 열 때 호출. 사용자가 직접 "정해진 질문으로 할게요"를 골랐으면 그대로 둬요.
+  function engineChanged(fromSettings = true) {
     const want = AI.hasKey() ? 'ai' : 'script';
     if (!st || st.engine === want) return;
+    if (!fromSettings && st.userChoseScript) return;
+    st.userChoseScript = false;
     const userTurns = st.log.filter(m => m.who === 'me').length;
-    if (userTurns === 0) { newChat(); begin(); }
-    else {
-      st.log.push({ who: 'sys', text: want === 'ai' ? 'API 키가 생겼어요. "처음부터"를 누르면 Claude와 대화할 수 있어요.' : 'API 키가 없어져서 정해진 질문으로 이어가요.', kind: 'note' });
-      if (want === 'script') { st.engine = 'script'; scriptNext(); }
-      persistChat(); render();
+    if (userTurns === 0) { newChat(); begin(); return; }
+    st.pending = null;
+    if (want === 'ai') {
+      st.engine = 'ai';
+      st.api = logToApi();
+      st.log.push({ who: 'sys', text: '이제부터 Claude가 대화를 이어받아요.', kind: 'note' });
+      st.chips = [];
+    } else {
+      st.engine = 'script';
+      st.log.push({ who: 'sys', text: 'API 키가 없어서 정해진 질문으로 이어가요.', kind: 'note' });
+      scriptNext();
     }
+    persistChat(); render();
   }
 
   // ───── 입력창 ─────
