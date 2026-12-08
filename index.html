@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Scrollog">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
+<title>Scrollog</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <!-- 오늘 기록 -->
+  <section id="tab-today" class="tab active" aria-labelledby="h-today">
+    <header class="top">
+      <h1 id="h-today">기록하기</h1>
+      <input type="date" id="date" aria-label="날짜">
+    </header>
+
+    <div class="card">
+      <h2>오늘 기분은 어땠나요?</h2>
+      <div class="moods" role="radiogroup" aria-label="기분">
+        <button type="button" role="radio" data-mood="1" aria-label="아주 나쁨"><span>😫</span><small>아주 나쁨</small></button>
+        <button type="button" role="radio" data-mood="2" aria-label="나쁨"><span>😕</span><small>나쁨</small></button>
+        <button type="button" role="radio" data-mood="3" aria-label="보통"><span>😐</span><small>보통</small></button>
+        <button type="button" role="radio" data-mood="4" aria-label="좋음"><span>🙂</span><small>좋음</small></button>
+        <button type="button" role="radio" data-mood="5" aria-label="아주 좋음"><span>😄</span><small>아주 좋음</small></button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>총 사용 시간</h2>
+      <p class="hint">설정 › 스크린 타임 › 모든 활동 보기에서 확인할 수 있어요.</p>
+      <div class="duration">
+        <label><input type="number" id="hours" inputmode="numeric" min="0" max="24" placeholder="0"> 시간</label>
+        <label><input type="number" id="minutes" inputmode="numeric" min="0" max="59" placeholder="0"> 분</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>많이 쓴 앱 <span class="optional">선택</span></h2>
+      <div id="apps"></div>
+      <button type="button" id="add-app" class="ghost">+ 앱 추가</button>
+    </div>
+
+    <div class="card">
+      <h2>한 줄 메모 <span class="optional">선택</span></h2>
+      <textarea id="note" rows="3" placeholder="오늘 폰을 쓰면서 든 생각이나 있었던 일"></textarea>
+    </div>
+
+    <button type="button" id="save" class="primary">저장</button>
+    <button type="button" id="delete" class="danger" hidden>이 날 기록 삭제</button>
+  </section>
+
+  <!-- 기록 목록 -->
+  <section id="tab-history" class="tab" aria-labelledby="h-history">
+    <header class="top"><h1 id="h-history">지난 기록</h1></header>
+    <ul id="history" class="history"></ul>
+    <p id="history-empty" class="empty">아직 기록이 없어요. 오늘부터 시작해 보세요.</p>
+  </section>
+
+  <!-- 통계 -->
+  <section id="tab-stats" class="tab" aria-labelledby="h-stats">
+    <header class="top">
+      <h1 id="h-stats">통계</h1>
+      <div class="seg" role="group" aria-label="기간">
+        <button type="button" data-range="7" class="on">7일</button>
+        <button type="button" data-range="30">30일</button>
+      </div>
+    </header>
+    <div id="stats"></div>
+
+    <div class="card">
+      <h2>백업</h2>
+      <p class="hint">기록은 이 아이폰 안에만 저장돼요. 가끔 백업 파일을 저장해 두세요.</p>
+      <div class="row">
+        <button type="button" id="export" class="ghost">백업 파일 저장</button>
+        <label class="ghost file">불러오기<input type="file" id="import" accept="application/json,.json" hidden></label>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar" aria-label="탭">
+  <button type="button" data-tab="today" class="on"><span>✏️</span>기록</button>
+  <button type="button" data-tab="history"><span>📅</span>지난 기록</button>
+  <button type="button" data-tab="stats"><span>📊</span>통계</button>
+</nav>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="tip" class="tip" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
