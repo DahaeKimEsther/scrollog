@@ -109,7 +109,7 @@ const Chat = (() => {
     if (!d.mood) { toast('기분이 있어야 저장할 수 있어요'); return; }
     saveEntry(st.date, { mood: d.mood, minutes: d.minutes ?? null, apps: d.apps || [], note: d.note || '' });
     st.saved = true;
-    say('저장했어요! 통계 탭에서 그동안의 흐름을 볼 수 있어요. 내일 또 이야기해요 🙌');
+    say('저장했어요! 더 하고 싶은 이야기가 있으면 편하게 적어주세요. 들을게요. 🙂');
     st.chips = [];
     persistChat(); render();
     toast('저장했어요');
@@ -153,7 +153,8 @@ const Chat = (() => {
       mergeDraft(data);
       say(data.reply);
       st.chips = (data.quick_replies || []).slice(0, 5);
-      if (data.done && st.draft.mood) showSummary();
+      // 정리 카드는 저장할 내용이 새로 생겼을 때만 보여줘요 (저장 후 대화할 때 반복해서 뜨지 않게)
+      if (data.done && st.draft.mood && changedSinceSave()) showSummary();
     } catch (e) {
       st.api.pop();   // 실패한 메시지는 대화 기록에서 빼고, 다시 보낼 수 있게 보관
       st.pending = text;
@@ -162,6 +163,13 @@ const Chat = (() => {
     } finally {
       busy = false; persistChat(); render();
     }
+  }
+
+  function changedSinceSave() {
+    const e = entries[st.date];
+    if (!e) return true;
+    const pick = x => JSON.stringify([x.mood, x.minutes ?? null, x.apps || [], x.note || '']);
+    return pick(st.draft) !== pick(e);
   }
 
   function mergeDraft(d) {
@@ -179,6 +187,12 @@ const Chat = (() => {
 
   // ───── 정해진 질문 모드 ─────
   const MOOD_CHIPS = ['😄 아주 좋음', '🙂 좋음', '😐 보통', '😕 나쁨', '😫 아주 나쁨'];
+  const LISTEN = [
+    '그랬군요. 이야기해 줘서 고마워요. 오늘 메모에 덧붙여 둘게요. ✍️',
+    '충분히 그럴 수 있어요. 메모에 함께 적어뒀어요.',
+    '듣고 있어요. 더 하고 싶은 말이 있으면 편하게 적어주세요.',
+    '그 마음 기록에 잘 남겨둘게요.',
+  ];
   const SKIP = /^(건너뛰기|건너뛸게요|없어요|없음|패스|skip|몰라요|모르겠어요|잘 모르겠어요|-)$/i;
 
   function parseMood(t) {
@@ -290,9 +304,17 @@ const Chat = (() => {
         scriptNext(); break;
       }
       default: {
-        say(st.saved ? '오늘 기록은 저장됐어요. 고치고 싶으면 위의 "처음부터"를 누르거나 직접 입력 탭에서 고칠 수 있어요.'
-          : '위의 정리 카드에서 저장을 눌러주세요.');
-        st.chips = st.saved ? ['처음부터 다시 기록'] : [];
+        // 기록을 정리한 뒤에 하는 이야기는 그날 메모에 덧붙여요
+        d.note = d.note ? `${d.note}\n${text}` : text;
+        if (st.saved) {
+          const e = entries[st.date];
+          saveEntry(st.date, { ...e, note: e.note ? `${e.note}\n${text}` : text });
+          say(LISTEN[st.log.length % LISTEN.length]);
+        } else {
+          say('메모에 덧붙였어요. 아래 카드에서 저장해 주세요.');
+          showSummary();
+        }
+        st.chips = [];
       }
     }
     persistChat(); render();
