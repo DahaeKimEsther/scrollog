@@ -46,7 +46,7 @@ async function send(page, text) {
   await idle(page);
   const before = await page.locator('.msg.bot, .msg.sys').count();
   await page.fill('#chat-input', text);
-  await page.press('#chat-input', 'Enter');
+  await page.click('#chat-send');   // 아이폰에서는 ↑ 버튼으로 보내요
   await page.waitForFunction(n => document.querySelectorAll('.msg.bot, .msg.sys').length > n && !document.querySelector('.typing'), before);
 }
 

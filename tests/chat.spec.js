@@ -75,6 +75,36 @@ test('정해진 질문으로 대화하다가 API 키를 넣으면 Claude 가 이
   roles.forEach((r, i) => i && expect(r).not.toBe(roles[i - 1]));   // user/assistant 가 번갈아 나온다
 });
 
+test('아이폰에서는 Enter 가 줄바꿈이고 ↑ 버튼으로 보낸다', async ({ page }) => {
+  await page.goto('/');
+  await idle(page);
+  const before = await page.locator('.msg.me').count();
+  await page.locator('#chat-input').click();
+  await page.keyboard.type('첫 줄');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('둘째 줄');
+  await expect(page.locator('#chat-input')).toHaveValue('첫 줄\n둘째 줄');
+  await expect(page.locator('.msg.me')).toHaveCount(before);   // Enter 로는 전송되지 않음
+  await page.click('#chat-send');
+  await expect(page.locator('.msg.me').last()).toHaveText('첫 줄\n둘째 줄');
+});
+
+test('키보드가 있는 컴퓨터에서는 Enter 로 보내고 Shift+Enter 로 줄바꿈한다', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 800 }, hasTouch: false, isMobile: false, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await page.goto('/');
+  await idle(page);
+  const before = await page.locator('.msg.me').count();
+  await page.locator('#chat-input').click();
+  await page.keyboard.type('첫 줄');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('둘째 줄');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.msg.me')).toHaveCount(before + 1);
+  await expect(page.locator('.msg.me').last()).toHaveText('첫 줄\n둘째 줄');
+  await ctx.close();
+});
+
 test('답을 기다리는 중에 보낸 글은 지워지지 않는다', async ({ page }) => {
   await withApiKey(page);
   let release;
@@ -88,8 +118,10 @@ test('답을 기다리는 중에 보낸 글은 지워지지 않는다', async ({
   await page.goto('/');
   await expect(page.locator('.typing')).toBeVisible();
   await page.fill('#chat-input', '아직 답 안 왔는데 보내볼게');
-  await page.press('#chat-input', 'Enter');
+  await expect(page.locator('#chat-send')).toBeDisabled();   // 답이 오기 전에는 ↑ 버튼이 꺼져 있음
   await expect(page.locator('#chat-input')).toHaveValue('아직 답 안 왔는데 보내볼게');
   release();
   await idle(page);
+  await expect(page.locator('#chat-send')).toBeEnabled();
+  await expect(page.locator('#chat-input')).toHaveValue('아직 답 안 왔는데 보내볼게');   // 답이 와도 글은 그대로
 });

@@ -460,7 +460,12 @@ const Chat = (() => {
   const input = $('#chat-input');
   const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; };
   input.addEventListener('input', grow);
+  // 터치 화면(아이폰 등)에서는 Enter 가 줄바꿈이고, 전송은 ↑ 버튼으로 해요.
+  // 키보드가 있는 컴퓨터에서는 Enter 로 전송, Shift+Enter 로 줄바꿈이에요.
+  const touchOnly = window.matchMedia('(pointer: coarse)').matches;
+  input.setAttribute('enterkeyhint', touchOnly ? 'enter' : 'send');
   input.addEventListener('keydown', e => {
+    if (touchOnly) return;
     // 한글 조합 중 Enter 는 무시 (안 그러면 마지막 글자가 두 번 보내져요)
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault(); $('#chat-form').requestSubmit();
