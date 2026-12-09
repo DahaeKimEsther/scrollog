@@ -1,0 +1,14 @@
+{
+  "name": "scrollog",
+  "private": true,
+  "description": "스마트폰 사용 시간과 기분을 기록하는 웹앱",
+  "scripts": {
+    "serve": "python3 -m http.server 8765 --bind 127.0.0.1",
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}
