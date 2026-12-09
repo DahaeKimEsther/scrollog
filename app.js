@@ -146,8 +146,14 @@ $('#delete').addEventListener('click', () => {
 // ───────── 지난 기록 ─────────
 function renderHistory() {
   const dates = Object.keys(entries).sort().reverse();
-  $('#history-empty').hidden = dates.length > 0;
-  $('#history').innerHTML = dates.map(d => {
+  // 오늘 대화를 시작했는데 아직 저장 전이면 "작성 중" 항목을 맨 위에 보여줘요 (통계에는 들어가지 않아요)
+  const live = window.Chat && Chat.inProgress();
+  const liveItem = live && !entries[live.date] ? `<li><button type="button" class="live" data-live="1">
+      <span class="emo" aria-label="${live.draft.mood ? MOOD_LABEL[live.draft.mood] : '작성 중'}">${live.draft.mood ? MOODS[live.draft.mood] : '💬'}</span>
+      <span><span class="d">${prettyDate(live.date)} <span class="tag">작성 중</span></span><span class="n">눌러서 대화 이어가기</span></span>
+      <span class="t">${fmtMin(live.draft.minutes)}</span></button></li>` : '';
+  $('#history-empty').hidden = dates.length > 0 || !!liveItem;
+  $('#history').innerHTML = liveItem + dates.map(d => {
     const e = entries[d];
     const sub = e.note || (e.apps && e.apps.length ? e.apps.map(a => a.name).join(', ') : '');
     return `<li><button type="button" data-date="${d}">
@@ -155,7 +161,10 @@ function renderHistory() {
       <span><span class="d">${prettyDate(d)}</span><span class="n">${esc(sub)}</span></span>
       <span class="t">${fmtMin(e.minutes)}</span></button></li>`;
   }).join('');
-  $$('#history button').forEach(b => b.addEventListener('click', () => { fillForm(b.dataset.date); showTab('today'); setMode('form'); }));
+  $$('#history button').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.live) { showTab('today'); setMode('chat'); return; }
+    fillForm(b.dataset.date); showTab('today'); setMode('form');
+  }));
 }
 
 // ───────── 통계 ─────────

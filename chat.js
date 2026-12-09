@@ -479,7 +479,13 @@ const Chat = (() => {
   });
   $('#chat-reset').addEventListener('click', () => restart(true));
 
-  return { show, engineChanged, syncFromSaved, _parse: { parseDuration, parseApps, parseMood } };
+  // 오늘 대화가 시작됐으면 날짜와 작성 중인 내용을 알려줘요 (지난 기록 탭에서 사용)
+  function inProgress() {
+    if (!st || st.date !== today() || !st.log.length) return null;
+    return { date: st.date, draft: st.draft };
+  }
+
+  return { show, engineChanged, syncFromSaved, inProgress, _parse: { parseDuration, parseApps, parseMood } };
 })();
 
 window.Chat = Chat; // app.js, ai.js 에서 window.Chat 으로 찾아요
