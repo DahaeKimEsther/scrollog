@@ -365,6 +365,15 @@ function showTip(row, cx, cy) {
 function hideTip() { $('#tip').hidden = true; }
 window.addEventListener('scroll', hideTip, { passive: true });
 
+// ───────── 키보드가 올라오면 하단 탭바 숨기기 ─────────
+// 메신저 앱들처럼, 글을 입력하는 동안에는 탭바를 숨기고 입력창이 키보드 바로 위에 붙게 해요.
+const isTyping = el => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'file', 'button'].includes(el.type)));
+document.addEventListener('focusin', e => { if (isTyping(e.target)) document.body.classList.add('typing-mode'); });
+document.addEventListener('focusout', () => {
+  // 다른 입력칸으로 바로 옮겨가는 경우엔 깜빡이지 않도록 잠깐 기다렸다 확인해요
+  setTimeout(() => { if (!isTyping(document.activeElement)) document.body.classList.remove('typing-mode'); }, 50);
+});
+
 // ───────── 백업 ─────────
 $('#export').addEventListener('click', async () => {
   const blob = new Blob([JSON.stringify({ app: 'scrollog', version: 1, entries }, null, 2)], { type: 'application/json' });

@@ -479,6 +479,17 @@ const Chat = (() => {
   });
   $('#chat-reset').addEventListener('click', () => restart(true));
 
+  // 아이폰 키보드에는 '내리기' 버튼이 없어서, 대화 내용을 누르면 키보드를 내려요 (메신저 앱처럼)
+  $('#chat-log').addEventListener('click', e => {
+    if (document.activeElement === input && !e.target.closest('button')) input.blur();
+  });
+
+  // ↑ 버튼이나 빠른 답 버튼을 눌러도 입력칸 포커스(=키보드)를 유지해요.
+  // 안 그러면 누르는 순간 키보드가 내려가고 탭바가 다시 나타나서, 버튼이 손가락 아래에서 밀려나요.
+  $('.dock').addEventListener('mousedown', e => {
+    if (e.target.closest('button') && document.activeElement === input) e.preventDefault();
+  });
+
   // 오늘 대화가 시작됐으면 날짜와 작성 중인 내용을 알려줘요 (지난 기록 탭에서 사용)
   function inProgress() {
     if (!st || st.date !== today() || !st.log.length) return null;

@@ -51,6 +51,20 @@ async function send(page, text) {
   await page.waitForFunction(n => document.querySelectorAll('.msg.bot, .msg.sys').length > n && !document.querySelector('.typing'), before);
 }
 
+/** 사용자처럼 대화 내용을 눌러 키보드를 내려요 (입력 중에는 탭바가 숨어 있어요) */
+async function dismissKeyboard(page) {
+  if (await page.evaluate(() => document.body.classList.contains('typing-mode'))) {
+    await page.locator('#chat-log').click({ position: { x: 5, y: 5 } });
+    await page.waitForFunction(() => !document.body.classList.contains('typing-mode'));
+  }
+}
+
+/** 하단 탭으로 이동해요 (입력 중이면 먼저 키보드를 내려요) */
+async function openTab(page, name) {
+  await dismissKeyboard(page);
+  await page.click(`.tabbar button[data-tab="${name}"]`);
+}
+
 /** 저장된 기록 하나를 읽어요 */
 async function savedEntry(page) {
   return page.evaluate(() => {
@@ -61,4 +75,4 @@ async function savedEntry(page) {
   });
 }
 
-module.exports = { mockClaude, withApiKey, idle, send, savedEntry };
+module.exports = { mockClaude, withApiKey, idle, send, savedEntry, dismissKeyboard, openTab };

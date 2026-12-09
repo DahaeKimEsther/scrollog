@@ -156,6 +156,12 @@ table.data th { color: var(--text-secondary); font-weight: 500; }
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+/* 입력 중(키보드가 올라온 상태): 탭바를 숨기고 입력창을 화면 맨 아래(=키보드 바로 위)로 */
+body.typing-mode { padding-bottom: 0; }
+body.typing-mode .tabbar { display: none; }
+body.typing-mode .dock { bottom: 0; }
+body.typing-mode #toast { bottom: 90px; }
+
 /* ───────── 대화 ───────── */
 .chat-meta { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 13px; margin: 4px 0 8px; }
 .chat-meta .linkish { margin-left: auto; font-size: 13px; }
