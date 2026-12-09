@@ -14,13 +14,14 @@ async function mockClaude(page, replies) {
     requests.push(body);
     const r = typeof replies === 'function' ? replies(body, i) : replies[Math.min(i, replies.length - 1)];
     i++;
-    const data = { reply: '네', quick_replies: [], mood: null, minutes: null, apps: [], note: null, done: false, ...r };
+    const { _usage, ...rest } = r;   // _usage: 이 응답의 토큰 수 (요금 테스트용)
+    const data = { reply: '네', quick_replies: [], mood: null, minutes: null, apps: [], note: null, done: false, ...rest };
     return route.fulfill({
       json: {
         id: `msg_${i}`, type: 'message', role: 'assistant', model: body.model,
         stop_reason: 'end_turn', stop_sequence: null,
         content: [{ type: 'text', text: JSON.stringify(data) }],
-        usage: { input_tokens: 1, output_tokens: 1 },
+        usage: _usage || { input_tokens: 1, output_tokens: 1 },
       },
     });
   });

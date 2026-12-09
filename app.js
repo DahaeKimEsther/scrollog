@@ -45,6 +45,7 @@ function showTab(name) {
   hideTip();
   if (name === 'history') renderHistory();
   if (name === 'stats') renderStats();
+  if (name === 'settings' && typeof renderUsage === 'function') renderUsage();
   if (name === 'today' && !$('#chat-view').hidden && window.Chat) Chat.show();
   window.scrollTo(0, 0);
 }

@@ -12,6 +12,74 @@ function loadSettings() {
 }
 function saveSettings(s) { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); }
 
+// ───────── 사용 요금 (추정) ─────────
+// Claude 가 답할 때 알려주는 토큰 수에 단가를 곱해서 계산해요. 이 기기에서 쓴 것만 세는 추정치예요.
+// 형태: { "2026-12-09": { calls: 3, cost: 0.042, input: 6000, output: 900 } }
+const USAGE_KEY = 'scrollog.usage.v1';
+const KRW_PER_USD = 1400;   // 원화 표시용 대략적인 환율 (실제 청구는 달러)
+// 100만 토큰당 달러 (입력, 출력, 캐시 읽기). 단가가 바뀌면 여기를 고쳐요.
+const PRICES = {
+  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.20 },
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.10 },
+  'claude-haiku-5-5': { input: 0.10, output: 0.50, cacheRead: 0.01 },
+};
+
+function loadUsage() {
+  try { return JSON.parse(localStorage.getItem(USAGE_KEY)) || {}; } catch { return {}; }
+}
+
+function recordUsage(model, usage) {
+  if (!usage) return;
+  const p = PRICES[model] || PRICES[DEFAULT_MODEL];
+  const input = usage.input_tokens || 0, output = usage.output_tokens || 0;
+  const cacheWrite = usage.cache_creation_input_tokens || 0, cacheRead = usage.cache_read_input_tokens || 0;
+  const cost = (input * p.input + cacheWrite * p.input * 1.25 + cacheRead * p.cacheRead + output * p.output) / 1e6;
+  const all = loadUsage();
+  const d = today();
+  const day = all[d] || { calls: 0, cost: 0, input: 0, output: 0 };
+  day.calls += 1; day.cost += cost; day.input += input + cacheWrite + cacheRead; day.output += output;
+  all[d] = day;
+  localStorage.setItem(USAGE_KEY, JSON.stringify(all));
+}
+
+const fmtUsd = v => v === 0 ? '$0' : v < 0.01 ? `$${v.toFixed(3)}` : `$${v.toFixed(2)}`;
+const fmtKrw = v => `약 ${Math.round(v * KRW_PER_USD).toLocaleString('ko-KR')}원`;
+
+function renderUsage() {
+  const all = loadUsage();
+  const now = new Date();
+  const monthPrefix = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+  const monthDays = Object.entries(all).filter(([d]) => d.startsWith(monthPrefix));
+  const month = monthDays.reduce((a, [, v]) => ({ cost: a.cost + v.cost, calls: a.calls + v.calls }), { cost: 0, calls: 0 });
+  const todayUse = all[today()] || { cost: 0, calls: 0 };
+  const perDay = monthDays.length ? month.cost / monthDays.length : 0;
+
+  const days = daysBack(14);
+  const max = Math.max(0.001, ...days.map(d => (all[d] ? all[d].cost : 0)));
+  const W = 300, H = 70, gap = 2, bw = W / days.length - gap;
+  const bars = days.map((d, i) => {
+    const v = all[d] ? all[d].cost : 0;
+    const h = v ? Math.max(2, (v / max) * (H - 14)) : 0;
+    const x = i * (W / days.length);
+    return `<g><title>${prettyDate(d)}: ${fmtUsd(v)}</title>
+      <rect x="${x}" y="0" width="${W / days.length}" height="${H}" fill="transparent"/>
+      ${h ? `<rect x="${x + gap / 2}" y="${H - h}" width="${bw}" height="${h}" rx="2" fill="var(--series-1)"/>` : ''}</g>`;
+  }).join('');
+
+  $('#usage').innerHTML = `
+    <div class="tiles">
+      <div class="tile"><div class="label">이번 달</div><div class="value">${fmtUsd(month.cost)}</div><div class="label">${fmtKrw(month.cost)} · 응답 ${month.calls}번</div></div>
+      <div class="tile"><div class="label">오늘</div><div class="value">${fmtUsd(todayUse.cost)}</div><div class="label">${fmtKrw(todayUse.cost)} · 응답 ${todayUse.calls}번</div></div>
+    </div>
+    <p class="hint" style="margin:10px 0 6px">쓴 날 하루 평균 ${fmtUsd(perDay)} (${fmtKrw(perDay)}) · 최근 14일</p>
+    <svg class="chart" viewBox="0 0 ${W} ${H + 16}" role="img" aria-label="최근 14일 날짜별 AI 사용 요금">
+      <line class="base" x1="0" x2="${W}" y1="${H}" y2="${H}"/>${bars}
+      <text x="0" y="${H + 13}">${shortDate(days[0])}</text>
+      <text x="${W / 2}" y="${H + 13}" text-anchor="middle">${shortDate(days[7])}</text>
+      <text x="${W}" y="${H + 13}" text-anchor="end">오늘</text>
+    </svg>`;
+}
+
 const AI = (() => {
   let Anthropic = null;
   let client = null, clientKey = null;
@@ -122,6 +190,7 @@ const AI = (() => {
         : await c.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
     } catch (e) { throw friendlyError(e); }
 
+    recordUsage(model, res.usage);   // 거절되거나 끊긴 응답도 요금이 나가므로 먼저 기록해요
     if (res.stop_reason === 'refusal') throw Object.assign(new Error('이 내용에는 답하기 어렵다고 해요. 다르게 말해 볼까요?'), { kind: 'refusal' });
     if (res.stop_reason === 'max_tokens') throw Object.assign(new Error('답이 너무 길어 중간에 끊겼어요. 다시 시도해 주세요.'), { kind: 'other' });
     const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
