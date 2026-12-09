@@ -186,6 +186,24 @@ const Chat = (() => {
     if (changes.length) st.log.push({ who: 'sys', kind: 'note', text: `기록을 고쳤어요: ${changes.join(', ')}` });
   }
 
+  // 직접 입력에서 저장·삭제하면 대화 쪽 내용도 맞춰요 (안 그러면 자동 저장이 예전 내용으로 덮어써요)
+  function syncFromSaved(date) {
+    if (!st || st.date !== date) return;
+    const e = entries[date];
+    if (e) {
+      st.draft = { mood: e.mood, minutes: e.minutes ?? null, apps: e.apps || [], note: e.note || '' };
+      st.saved = true;
+      st.log.forEach(m => { if (m.kind === 'summary') m.data = JSON.parse(JSON.stringify(st.draft)); });
+      st.log.push({ who: 'sys', kind: 'note', text: '직접 입력에서 고친 내용을 반영했어요.' });
+    } else {
+      st.saved = false;
+      st.log.push({ who: 'sys', kind: 'note', text: '오늘 기록이 삭제됐어요.' });
+    }
+    st.chips = st.chips.filter(c => c !== '💾 저장');
+    persistChat();
+    if (!$('#chat-view').hidden) render();
+  }
+
   function changedSinceSave() {
     const e = entries[st.date];
     if (!e) return true;
@@ -456,7 +474,7 @@ const Chat = (() => {
   });
   $('#chat-reset').addEventListener('click', () => restart(true));
 
-  return { show, engineChanged, _parse: { parseDuration, parseApps, parseMood } };
+  return { show, engineChanged, syncFromSaved, _parse: { parseDuration, parseApps, parseMood } };
 })();
 
 window.Chat = Chat; // app.js, ai.js 에서 window.Chat 으로 찾아요

@@ -128,6 +128,7 @@ $('#save').addEventListener('click', () => {
     minutes: parseInt(r.querySelector('.app-min').value, 10) || 0,
   })).filter(a => a.name);
   saveEntry(date, { mood, minutes, apps, note: $('#note').value.trim() });
+  if (window.Chat) Chat.syncFromSaved(date);
   fillForm(date);
   toast('저장했어요');
 });
@@ -137,6 +138,7 @@ $('#delete').addEventListener('click', () => {
   if (!entries[date] || !confirm(`${prettyDate(date)} 기록을 삭제할까요?`)) return;
   delete entries[date];
   persist(entries);
+  if (window.Chat) Chat.syncFromSaved(date);
   fillForm(date);
   toast('삭제했어요');
 });
@@ -374,6 +376,7 @@ $('#import').addEventListener('change', async ev => {
     if (!confirm(`${n}일치 기록을 불러올까요? 같은 날짜는 백업 내용으로 바뀌어요.`)) return;
     for (const [k, v] of Object.entries(incoming)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v && v.mood) entries[k] = v;
     persist(entries); renderStats(); toast('불러왔어요');
+    if (window.Chat && incoming[today()]) Chat.syncFromSaved(today());
   } catch { toast('백업 파일을 읽지 못했어요'); }
   ev.target.value = '';
 });
