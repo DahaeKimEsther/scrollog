@@ -132,6 +132,7 @@ const Chat = (() => {
     text = text.trim();
     if (!text || busy) return;
     if (text === '처음부터 다시 기록') { restart(false); return; }
+    if (text === '💾 저장') { doSave(st.draft); return; }
     if (text === '정해진 질문으로 할게요') { switchToScript(); return; }
     if (text === '다시 시도' && st.pending) { const p = st.pending; st.pending = null; st.log.pop(); askAI(p, true); return; }
     st.log.push({ who: 'me', text });
@@ -153,8 +154,8 @@ const Chat = (() => {
       mergeDraft(data);
       say(data.reply);
       st.chips = (data.quick_replies || []).slice(0, 5);
-      // 정리 카드는 저장할 내용이 새로 생겼을 때만 보여줘요 (저장 후 대화할 때 반복해서 뜨지 않게)
-      if (data.done && st.draft.mood && changedSinceSave()) showSummary();
+      if (st.saved) autoSave();                                   // 저장 후: 카드 없이 조용히 반영
+      else if (data.done && st.draft.mood) upsertSummary();       // 저장 전: 카드는 하나만
     } catch (e) {
       st.api.pop();   // 실패한 메시지는 대화 기록에서 빼고, 다시 보낼 수 있게 보관
       st.pending = text;
@@ -163,6 +164,26 @@ const Chat = (() => {
     } finally {
       busy = false; persistChat(); render();
     }
+  }
+
+  // 정리 카드가 이미 있으면 새로 띄우지 않고 그 카드 내용만 고쳐요
+  function upsertSummary() {
+    const card = st.log.find(m => m.kind === 'summary');
+    if (card) card.data = JSON.parse(JSON.stringify(st.draft));
+    else showSummary();
+    st.chips = ['💾 저장', ...st.chips.filter(c => c !== '💾 저장')].slice(0, 5);
+  }
+
+  // 저장한 뒤에 바뀐 내용은 자동으로 저장해요. 메모만 바뀌면 조용히, 기분·시간·앱이 바뀌면 한 줄로 알려줘요.
+  function autoSave() {
+    if (!changedSinceSave()) return;
+    const before = entries[st.date];
+    saveEntry(st.date, { mood: st.draft.mood, minutes: st.draft.minutes ?? null, apps: st.draft.apps || [], note: st.draft.note || '' });
+    const changes = [];
+    if (before.mood !== st.draft.mood) changes.push(`기분 ${MOODS[before.mood]} → ${MOODS[st.draft.mood]}`);
+    if ((before.minutes ?? null) !== (st.draft.minutes ?? null)) changes.push(`사용 시간 ${fmtMin(before.minutes)} → ${fmtMin(st.draft.minutes)}`);
+    if (JSON.stringify(before.apps || []) !== JSON.stringify(st.draft.apps || [])) changes.push('많이 쓴 앱');
+    if (changes.length) st.log.push({ who: 'sys', kind: 'note', text: `기록을 고쳤어요: ${changes.join(', ')}` });
   }
 
   function changedSinceSave() {
@@ -429,6 +450,7 @@ const Chat = (() => {
   });
   $('#chat-form').addEventListener('submit', e => {
     e.preventDefault();
+    if (busy) { toast('답을 기다리는 중이에요'); return; }   // 입력한 글은 지우지 않고 그대로 둬요
     const t = input.value; input.value = ''; grow();
     onUser(t);
   });
