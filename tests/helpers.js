@@ -54,7 +54,8 @@ async function send(page, text) {
 /** 사용자처럼 대화 내용을 눌러 키보드를 내려요 (입력 중에는 탭바가 숨어 있어요) */
 async function dismissKeyboard(page) {
   if (await page.evaluate(() => document.body.classList.contains('typing-mode'))) {
-    await page.locator('#chat-log').click({ position: { x: 5, y: 5 } });
+    if (await page.locator('#chat-log').isVisible()) await page.locator('#chat-log').click({ position: { x: 5, y: 5 } });
+    else await page.evaluate(() => document.activeElement.blur());   // 직접 입력 화면: 입력칸 밖을 누른 것처럼
     await page.waitForFunction(() => !document.body.classList.contains('typing-mode'));
   }
 }

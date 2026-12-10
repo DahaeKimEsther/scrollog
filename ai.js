@@ -157,7 +157,8 @@ const AI = (() => {
 - mood 와 minutes 를 알아냈고 앱·메모까지 물어봤다면(또는 사용자가 건너뛰었다면) done 을 true 로 하고, reply 에서 기록을 정리했다고 짧게 말하며 마무리하세요.
 - 참고 정보에 "이미 저장된 기록"이 있으면 오늘 기록은 저장된 상태예요. 이때 사용자가 더 이야기하면 기록을 다시 묻지 말고 이야기를 들어주세요. 공감하고, 궁금한 걸 하나 물어보며 대화를 이어가세요. 대화를 끝내자고 하지 마세요.
 - 저장 후 나온 이야기 중 기록할 만한 내용은 note 에 자연스럽게 덧붙이세요. 저장 후 바뀐 값은 앱이 자동으로 저장하니, "저장해 주세요" 같은 말은 하지 마세요.
-- note 는 이미 정리한 문장을 매번 새로 고쳐 쓰지 말고, 새로 나온 내용만 덧붙이세요.`;
+- note 는 이미 정리한 문장을 매번 새로 고쳐 쓰지 말고, 새로 나온 내용만 덧붙이세요.
+- 사용 시간이나 앱을 아직 묻지 못했더라도, 사용자가 오늘 일이나 감정을 이야기했다면 note 에 바로 요약해 두세요. 감정이 드러났다면 mood 도 바로 채우세요. 사용자가 중간에 앱을 닫아도 이 값들이 그날 기록으로 자동 저장돼요.`;
 
   function contextBlock(ctx) {
     const lines = [`오늘 날짜: ${ctx.date}`];
@@ -166,7 +167,7 @@ const AI = (() => {
     const r = ctx.recent;
     if (r && r.days) {
       lines.push(`최근 7일 중 ${r.days}일 기록 · 하루 평균 사용 ${r.avgMinutes ?? '정보 없음'}분 · 평균 기분 ${r.avgMood ?? '정보 없음'}`);
-      if (r.yesterday) lines.push(`어제: 기분 ${r.yesterday.mood}, 사용 ${r.yesterday.minutes ?? '정보 없음'}분`);
+      if (r.yesterday) lines.push(`어제: 기분 ${r.yesterday.mood ?? '정보 없음'}, 사용 ${r.yesterday.minutes ?? '정보 없음'}분${r.yesterday.note ? `, 메모 "${r.yesterday.note}"` : ''}`);
     }
     return `참고 정보 (사용자에게 그대로 읽어주지 마세요)\n${lines.join('\n')}`;
   }

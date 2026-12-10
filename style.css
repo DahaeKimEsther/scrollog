@@ -94,6 +94,9 @@ textarea { resize: vertical; }
 .history .n { color: var(--text-secondary); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .history .t { font-variant-numeric: tabular-nums; color: var(--text-secondary); font-size: 14px; }
 .history li button.live { border: 1.5px dashed var(--accent); }
+.history li button.missing { background: transparent; border: 1.5px dashed var(--text-secondary); color: var(--text-secondary); }
+.history li button.missing .emo { font-size: 22px; width: 28px; text-align: center; color: var(--accent); }
+.history li button.missing .d { font-weight: 500; }
 .history .tag { font-size: 11px; font-weight: 600; color: var(--accent); background: var(--bg); border-radius: 999px; padding: 2px 7px; margin-left: 4px; vertical-align: 2px; }
 .empty { color: var(--text-secondary); text-align: center; padding: 40px 0; }
 

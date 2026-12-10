@@ -145,28 +145,54 @@ $('#delete').addEventListener('click', () => {
 });
 
 // ───────── 지난 기록 ─────────
+const MISSING_DAYS = 7;   // 최근 며칠 동안 기록이 빠진 날을 보여줄지
+
 function renderHistory() {
-  const dates = Object.keys(entries).sort().reverse();
-  // 오늘 대화를 시작했는데 아직 저장 전이면 "작성 중" 항목을 맨 위에 보여줘요 (통계에는 들어가지 않아요)
+  const items = [];
+  // 오늘 대화를 시작했는데 아직 저장 전이면 "작성 중" 항목으로 보여줘요 (통계에는 들어가지 않아요)
   const live = window.Chat && Chat.inProgress();
-  const liveItem = live && !entries[live.date] ? `<li><button type="button" class="live" data-live="1">
-      <span class="emo" aria-label="${live.draft.mood ? MOOD_LABEL[live.draft.mood] : '작성 중'}">${live.draft.mood ? MOODS[live.draft.mood] : '💬'}</span>
-      <span><span class="d">${prettyDate(live.date)} <span class="tag">작성 중</span></span><span class="n">눌러서 대화 이어가기</span></span>
-      <span class="t">${fmtMin(live.draft.minutes)}</span></button></li>` : '';
-  $('#history-empty').hidden = dates.length > 0 || !!liveItem;
-  $('#history').innerHTML = liveItem + dates.map(d => {
-    const e = entries[d];
-    const sub = e.note || (e.apps && e.apps.length ? e.apps.map(a => a.name).join(', ') : '');
-    return `<li><button type="button" data-date="${d}">
-      <span class="emo" aria-label="${MOOD_LABEL[e.mood]}">${MOODS[e.mood]}</span>
-      <span><span class="d">${prettyDate(d)}</span><span class="n">${esc(sub)}</span></span>
-      <span class="t">${fmtMin(e.minutes)}</span></button></li>`;
-  }).join('');
+  if (live && !entries[live.date]) items.push({ date: live.date, kind: 'live', draft: live.draft });
+  Object.keys(entries).forEach(d => items.push({ date: d, kind: 'entry' }));
+  // 처음 기록한 날 이후, 최근 며칠 중 기록이 없는 날 (오늘은 기록하기 탭에서 하니까 빼요)
+  const first = items.map(i => i.date).sort()[0];
+  if (first) {
+    daysBack(MISSING_DAYS + 1).forEach(d => {
+      if (d < today() && d >= first && !items.some(i => i.date === d)) items.push({ date: d, kind: 'missing' });
+    });
+  }
+  items.sort((a, b) => b.date.localeCompare(a.date));
+
+  $('#history-empty').hidden = items.length > 0;
+  $('#history').innerHTML = items.map(historyItem).join('');
   $$('#history button').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.live) { showTab('today'); setMode('chat'); return; }
+    if (b.dataset.kind === 'live') { showTab('today'); setMode('chat'); return; }
     fillForm(b.dataset.date); showTab('today'); setMode('form');
   }));
 }
+
+function historyItem({ date, kind, draft }) {
+  const row = (cls, emo, label, tag, sub, t) => `<li><button type="button" class="${cls}" data-date="${date}" data-kind="${kind}">
+      <span class="emo" aria-label="${label}">${emo}</span>
+      <span><span class="d">${prettyDate(date)}${tag ? ` <span class="tag">${tag}</span>` : ''}</span><span class="n">${esc(sub)}</span></span>
+      <span class="t">${t}</span></button></li>`;
+  const face = (mood, fallback) => (mood ? [MOODS[mood], MOOD_LABEL[mood]] : [fallback, '기분 기록 없음']);
+  if (kind === 'live') return row('live', ...face(draft.mood, '💬'), '작성 중', '눌러서 대화 이어가기', fmtMin(draft.minutes));
+  if (kind === 'missing') return row('missing', '＋', '기록 없음', '', '기록 없음 · 눌러서 기록하기', '');
+  const e = entries[date];
+  const sub = e.note || (e.apps && e.apps.length ? e.apps.map(a => a.name).join(', ') : '');
+  // 대화만 하고 저장하지 않은 날은 다음에 앱을 열 때 자동으로 저장돼요 (chat.js 의 finalizePast)
+  return row(e.auto ? 'auto' : '', ...face(e.mood, '📝'), e.auto ? '자동 저장' : '', sub, fmtMin(e.minutes));
+}
+
+// 목록에 없는 더 예전 날짜도 기록할 수 있게, 날짜를 골라 직접 입력으로 가요
+$('#history-other').addEventListener('click', () => {
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  fillForm(ymd(y));
+  showTab('today'); setMode('form');
+  const input = $('#date');
+  input.focus();
+  try { input.showPicker(); } catch { /* 지원하지 않으면 날짜 칸만 강조돼요 */ }
+});
 
 // ───────── 통계 ─────────
 let range = 7;
@@ -393,7 +419,7 @@ $('#import').addEventListener('change', async ev => {
     const n = Object.keys(incoming).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).length;
     if (!n) throw new Error('empty');
     if (!confirm(`${n}일치 기록을 불러올까요? 같은 날짜는 백업 내용으로 바뀌어요.`)) return;
-    for (const [k, v] of Object.entries(incoming)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v && v.mood) entries[k] = v;
+    for (const [k, v] of Object.entries(incoming)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v && (v.mood || v.note || v.minutes != null)) entries[k] = v;
     persist(entries); renderStats(); toast('불러왔어요');
     if (window.Chat && incoming[today()]) Chat.syncFromSaved(today());
   } catch { toast('백업 파일을 읽지 못했어요'); }

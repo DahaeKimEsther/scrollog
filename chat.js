@@ -16,8 +16,23 @@ const Chat = (() => {
     try {
       const s = JSON.parse(localStorage.getItem(CHAT_KEY));
       if (s && s.date === today()) return s;
+      if (s) finalizePast(s);
     } catch { /* 새로 시작 */ }
     return null;
+  }
+
+  // 지난 날 대화하고 저장하지 않았다면, 그날 나온 것만이라도 그날 기록으로 자동 저장해요.
+  // 감정을 말했으면 기분을, 사용 시간을 말했으면 시간을, 이야기는 메모로 남겨요 (빠진 항목은 비워 둬요).
+  function finalizePast(s) {
+    if (s.saved || entries[s.date]) return;   // 저장한 날은 이미 자동 저장으로 반영돼 있어요
+    const d = s.draft || {};
+    const said = (s.log || []).filter(m => m.who === 'me').map(m => m.text);
+    let note = (d.note || '').trim();
+    // Claude 가 정리한 메모가 없으면, 사용자가 한 말 중 버튼 답(기분·건너뛰기 등)을 뺀 문장을 모아요
+    if (!note) note = said.filter(t => !MOOD_CHIPS.includes(t) && !SKIP.test(t) && !(t.length <= 12 && parseDuration(t) != null)).join('\n');
+    const apps = d.apps || [];
+    if (!d.mood && d.minutes == null && !apps.length && !note) return;   // 남길 게 없으면 저장하지 않아요
+    saveEntry(s.date, { mood: d.mood || null, minutes: d.minutes ?? null, apps, note, auto: true });
   }
 
   function newChat() {
